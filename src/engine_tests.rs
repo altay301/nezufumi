@@ -222,3 +222,31 @@ fn non_ascii_headers_are_encoded_whole_words() {
     assert_eq!(to, [("jose@example.com".to_string(), Some("José Navarro".to_string())), ("jane@example.com".to_string(), Some("Doe, Jane".to_string()))]);
     assert!(env.body_bytes(text.as_bytes()).text(Text::Plain).contains("Crème brûlée"));
 }
+
+#[test]
+fn decodes_modified_utf7_folder_names() {
+    assert_eq!(decode_mutf7("Caf&AOk-"), "Café");
+    assert_eq!(decode_mutf7("[Gmail]/&ZeVnLIqe-"), "[Gmail]/日本語");
+    assert_eq!(decode_mutf7("&AMk-l&AOk-ments envoy&AOk-s"), "Éléments envoyés");
+    assert_eq!(decode_mutf7("Important &- urgent"), "Important & urgent");
+    assert_eq!(decode_mutf7("INBOX"), "INBOX");
+    // Malformed input is kept.
+    assert_eq!(decode_mutf7("a&b"), "a&b");
+    assert_eq!(decode_mutf7("x&!!-y"), "x&!!-y");
+}
+
+#[test]
+fn finds_all_mail_and_important_in_a_list_reply() {
+    let reply = "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n\
+                 * LIST (\\HasChildren \\Noselect) \"/\" \"[Gmail]\"\r\n\
+                 * LIST (\\All \\HasNoChildren) \"/\" \"[Gmail]/Tous les messages\"\r\n\
+                 * LIST (\\HasNoChildren \\Important) \"/\" \"[Gmail]/&AMk-l&AOk-ments importants\"\r\n\
+                 * LIST (\\HasNoChildren \\Sent) \"/\" \"[Gmail]/&AMk-l&AOk-ments envoy&AOk-s\"\r\n\
+                 * LIST (\\HasNoChildren \\All) \"/\" Archive\r\n\
+                 M5 OK Success\r\n";
+    let m = extra_special_use(reply);
+    assert_eq!(m.len(), 3, "{m:?}");
+    assert_eq!(m.get("[Gmail]/Tous les messages"), Some(&Usage::Archive));
+    assert_eq!(m.get("[Gmail]/Éléments importants"), Some(&Usage::Important));
+    assert_eq!(m.get("Archive"), Some(&Usage::Archive));
+}

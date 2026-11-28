@@ -33,6 +33,8 @@ pub enum Usage {
     Trash,
     Archive,
     Flagged,
+    /// Gmail's "Important" (IMAP `\Important`).
+    Important,
     Normal,
 }
 
@@ -219,6 +221,83 @@ fn new_backend(config: &Account, consumer: BackendEventConsumer) -> Result<Box<d
     let backends = Backends::new();
     let creator = backends.get(&settings.format);
     creator(&settings, Default::default(), consumer).map_err(err_text)
+}
+
+/// Decodes IMAP "modified UTF-7" mailbox names (RFC 3501 §5.1.3): `&ATE-` is UTF-16 in a
+/// base64 variant, `&-` is a literal `&`. Anything malformed is kept as it is.
+pub fn decode_mutf7(s: &str) -> String {
+    use base64::Engine as _;
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i + 1..];
+        let Some(j) = rest.find('-') else {
+            out.push('&');
+            break;
+        };
+        let enc = &rest[..j];
+        rest = &rest[j + 1..];
+        if enc.is_empty() {
+            out.push('&');
+            continue;
+        }
+        let decoded = base64::engine::general_purpose::STANDARD_NO_PAD
+            .decode(enc.replace(',', "/"))
+            .ok()
+            .filter(|b| b.len() % 2 == 0)
+            .map(|b| String::from_utf16_lossy(&b.chunks(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect::<Vec<_>>()));
+        match decoded {
+            Some(d) => out.push_str(&d),
+            None => {
+                out.push('&');
+                out.push_str(enc);
+                out.push('-');
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `\All` and `\Important` from a raw `LIST` reply (melib does not parse these two), keyed
+/// by the decoded mailbox path.
+pub fn extra_special_use(list_reply: &str) -> HashMap<String, Usage> {
+    let mut out = HashMap::new();
+    for line in list_reply.lines() {
+        let line = line.trim_end();
+        let Some(rest) = line.strip_prefix("* LIST (") else { continue };
+        let Some((attrs, rest)) = rest.split_once(')') else { continue };
+        let usage = attrs.split_whitespace().find_map(|a| match a.to_ascii_lowercase().as_str() {
+            "\\all" => Some(Usage::Archive),
+            "\\important" => Some(Usage::Important),
+            _ => None,
+        });
+        let Some(usage) = usage else { continue };
+        // rest = ` "/" "name"` or ` "/" name`
+        let name = match rest.strip_suffix('"') {
+            Some(r) => match r.rfind('"') {
+                Some(k) => r[k + 1..].replace("\\\"", "\"").replace("\\\\", "\\"),
+                None => continue,
+            },
+            None => rest.rsplit(' ').next().unwrap_or("").to_string(),
+        };
+        out.insert(decode_mutf7(&name), usage);
+    }
+    out
+}
+
+/// Asks an IMAP server for `LIST` attributes melib ignores. Errors only mean "no extras".
+async fn imap_extra_special_use(conn: Arc<melib::imap::ConnectionMutex>) -> HashMap<String, Usage> {
+    let r = async {
+        let mut c = conn.lock().await?;
+        c.send_command_raw(b"LIST \"\" \"*\"").await?;
+        let mut res = Vec::new();
+        c.read_response(&mut res, melib::imap::RequiredResponses::LIST).await?;
+        Ok::<_, melib::Error>(String::from_utf8_lossy(&res).to_string())
+    }
+    .await;
+    r.map(|s| extra_special_use(&s)).unwrap_or_default()
 }
 
 pub fn usage_of(u: SpecialUsageMailbox, path: &str) -> Usage {
@@ -697,6 +776,7 @@ impl Engine {
         let smtp = config.smtp_settings().unwrap_or(None);
         let online = backend.is_online().map_err(err_text)?;
         let mboxes = backend.mailboxes().map_err(err_text)?;
+        let imap_conn = backend.as_any().downcast_ref::<melib::imap::ImapType>().map(|t| t.connection.clone());
         self.accounts.borrow_mut().insert(
             id.clone(),
             AccountState {
@@ -731,14 +811,22 @@ impl Engine {
                     let (unseen, _total) = m.count().unwrap_or((0, 0));
                     MailboxInfo {
                         hash: m.hash(),
-                        name: m.name().to_string(),
-                        path: m.path().to_string(),
+                        name: decode_mutf7(m.name()),
+                        path: decode_mutf7(m.path()),
                         parent: m.parent().filter(|p| *p != m.hash()),
-                        usage: usage_of(m.special_usage(), m.path()),
+                        usage: usage_of(m.special_usage(), &decode_mutf7(m.path())),
                         unseen,
                     }
                 })
                 .collect();
+            if let Some(conn) = imap_conn {
+                let extra = imap_extra_special_use(conn).await;
+                for m in infos.iter_mut().filter(|m| m.usage == Usage::Normal) {
+                    if let Some(u) = extra.get(&m.path) {
+                        m.usage = *u;
+                    }
+                }
+            }
             // melib sometimes reports a nested folder as its own parent; recover it from the path.
             let by_path: HashMap<String, MailboxHash> = infos.iter().map(|m| (m.path.clone(), m.hash)).collect();
             for m in infos.iter_mut().filter(|m| m.parent.is_none()) {
@@ -940,6 +1028,7 @@ fn sort_key(u: Usage) -> u8 {
     match u {
         Usage::Inbox => 0,
         Usage::Flagged => 1,
+        Usage::Important => 1,
         Usage::Drafts => 2,
         Usage::Sent => 3,
         Usage::Archive => 4,

@@ -35,6 +35,7 @@ fn icon(u: Usage) -> &'static str {
         Usage::Junk => "⚠",
         Usage::Archive => "🗄",
         Usage::Flagged => "★",
+        Usage::Important => "❗",
         Usage::Normal => "📁",
     }
 }
@@ -172,7 +173,22 @@ fn set_count_label(l: &gtk::Label, n: usize) {
     l.set_label(&if n > 0 { n.to_string() } else { String::new() });
 }
 
-/// Folder name as shown: the root inbox is always "Inbox".
+/// Folder name as shown. Special folders get the same English name on every server and in
+/// every account language (Gmail names them in the account's language); others keep theirs.
 pub fn display_name(m: &MailboxInfo) -> String {
-    if m.usage == Usage::Inbox && m.parent.is_none() { "Inbox".to_string() } else { m.name.clone() }
+    let gmail = m.path.starts_with("[Gmail]/") || m.path.starts_with("[Google Mail]/");
+    match m.usage {
+        Usage::Inbox => "Inbox",
+        Usage::Sent => "Sent",
+        Usage::Drafts => "Drafts",
+        Usage::Trash => "Trash",
+        Usage::Junk => "Spam",
+        Usage::Archive if gmail => "All Mail",
+        Usage::Archive => "Archive",
+        Usage::Flagged if gmail => "Starred",
+        Usage::Flagged => "Flagged",
+        Usage::Important => "Important",
+        Usage::Normal => return m.name.clone(),
+    }
+    .to_string()
 }

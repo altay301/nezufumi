@@ -44,11 +44,9 @@ impl ksni::Tray for MailTray {
     fn icon_theme_path(&self) -> String {
         concat!(env!("CARGO_MANIFEST_DIR"), "/data/icons").into()
     }
+    // Always Active: Plasma blinks an item in NeedsAttention state, which is distracting.
     fn status(&self) -> ksni::Status {
-        if self.unread > 0 { ksni::Status::NeedsAttention } else { ksni::Status::Active }
-    }
-    fn attention_icon_name(&self) -> String {
-        crate::app::APP_ID.into()
+        ksni::Status::Active
     }
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {

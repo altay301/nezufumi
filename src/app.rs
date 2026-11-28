@@ -111,6 +111,7 @@ pub struct App {
     /// Keeps the app running while the window is hidden in the tray.
     hold: RefCell<Option<gio::ApplicationHoldGuard>>,
     told_about_tray: Cell<bool>,
+    tray_unread: Cell<usize>,
 }
 
 impl App {
@@ -173,6 +174,7 @@ impl App {
             tray: Default::default(),
             hold: Default::default(),
             told_about_tray: Cell::new(false),
+            tray_unread: Cell::new(0),
         });
         app.install_actions();
         app.wire();
@@ -337,7 +339,10 @@ impl App {
             .filter(|(_, m)| m.usage == Usage::Inbox)
             .map(|(acc, m)| if current.as_ref() == Some(&(acc.clone(), m.hash)) { current_unseen } else { m.unseen })
             .sum();
-        tray.update(|t| t.unread = unread);
+        // Only when it changed: every update is a D-Bus signal and a tray redraw.
+        if self.tray_unread.replace(unread) != unread {
+            tray.update(|t| t.unread = unread);
+        }
     }
 
     fn move_popover(self: &Rc<Self>) -> gtk::Popover {
@@ -349,7 +354,7 @@ impl App {
                 if m.hash == from || !crate::sidebar::selectable(m) {
                     continue;
                 }
-                let b = gtk::Button::builder().label(&m.path).css_classes(["retro-place"]).build();
+                let b = gtk::Button::builder().label(crate::sidebar::display_name(m)).css_classes(["retro-place"]).build();
                 let (weak, pop2, to, account) = (Rc::downgrade(self), pop.clone(), m.hash, account.clone());
                 b.connect_clicked(move |_| {
                     pop2.popdown();

@@ -40,7 +40,7 @@ fn probe(id: &str) -> i32 {
                 println!("{} folders:", list.len());
                 for m in &list {
                     let parent = m.parent.and_then(|p| list.iter().find(|x| x.hash == p)).map(|x| x.path.as_str()).unwrap_or("-");
-                    println!("  {:?}\t{}\t(parent: {parent})", m.usage, m.path);
+                    println!("  {:<14} {:?}\t{}\t(parent: {parent})", sidebar::display_name(m), m.usage, m.path);
                 }
                 inbox = list.iter().find(|m| m.usage == engine::Usage::Inbox).map(|m| m.hash);
                 match inbox {
