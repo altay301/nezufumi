@@ -1,0 +1,153 @@
+/* Late-90s "platinum" desktop look, shared with Nezuyomi. Flat colors and 1-2 px bevels
+   only: no shadows, blur or animation. */
+
+* { font-family: "Sans"; font-size: 15px; color: #000000; }
+
+window.retro-window { background: #DDDDDD; }
+.retro-home { padding: 6px; }
+
+/* ---- title strip (pinstripes) ------------------------------------------------ */
+.retro-titlebar {
+  min-height: 28px;
+  background-image: repeating-linear-gradient(to bottom,
+    #FFFFFF 0px, #FFFFFF 1px, #A8A8A8 1px, #A8A8A8 2px);
+  border-bottom: 1px solid #444444;
+}
+.retro-title { background: #DDDDDD; font-weight: bold; padding: 2px 14px; margin: 3px 0; }
+
+/* ---- buttons -------------------------------------------------------------------- */
+button.retro, menubutton.retro > button {
+  all: unset;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  background: #DDDDDD;
+  border: 2px solid;
+  border-color: #FFFFFF #666666 #666666 #FFFFFF;
+  outline: 1px solid #000000;
+  font-weight: bold;
+}
+button.retro:hover, menubutton.retro > button:hover { background: #CCCCFF; }
+button.retro:active, button.retro:checked, menubutton.retro > button:checked {
+  background: #BBBBBB;
+  border-color: #666666 #FFFFFF #FFFFFF #666666;
+}
+button.retro:disabled, menubutton.retro > button:disabled { background: #DDDDDD; }
+button.retro:disabled label, menubutton.retro > button:disabled label { color: #888888; }
+button.retro:focus-visible { outline: 2px solid #6666CC; }
+button.retro.retro-small { min-height: 34px; min-width: 34px; padding: 0 10px; font-size: 13px; }
+button.retro.retro-default { border-width: 3px; }
+
+/* ---- entries -------------------------------------------------------------------- */
+searchentry.retro, entry.retro, passwordentry.retro, spinbutton.retro {
+  min-height: 38px;
+  background: #FFFFFF;
+  border: 2px solid;
+  border-color: #666666 #FFFFFF #FFFFFF #666666;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  padding: 0 8px;
+}
+entry.retro-search > image { color: #444444; -gtk-icon-size: 16px; }
+entry.retro-search > text { margin-left: 8px; margin-right: 6px; }
+searchentry.retro:focus-within, entry.retro:focus-within, passwordentry.retro:focus-within { outline: 2px solid #6666CC; }
+dropdown.retro > button {
+  all: unset;
+  min-height: 38px;
+  padding: 0 10px;
+  background: #DDDDDD;
+  border: 2px solid;
+  border-color: #FFFFFF #666666 #666666 #FFFFFF;
+  outline: 1px solid #000000;
+}
+dropdown.retro > button:hover { background: #CCCCFF; }
+popover > contents {
+  background: #DDDDDD;
+  border: 2px solid;
+  border-color: #FFFFFF #444444 #444444 #FFFFFF;
+  outline: 1px solid #000000;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 2px;
+}
+popover > arrow { background: transparent; border: none; }
+popover listview row, popover list row { min-height: 40px; padding: 0 10px; }
+popover listview row:hover, popover list row:hover, popover modelbutton:hover { background: #CCCCFF; }
+popover modelbutton { min-height: 40px; padding: 0 10px; border-radius: 0; }
+
+/* ---- sunken white wells (lists, text) -------------------------------------------- */
+.retro-well {
+  background: #FFFFFF;
+  border: 2px solid;
+  border-color: #666666 #FFFFFF #FFFFFF #666666;
+}
+textview.retro-text, textview.retro-text text { background: #FFFFFF; }
+textview.retro-text { padding: 10px 12px; }
+textview.retro-text.mono, textview.retro-text.mono text { font-family: monospace; }
+
+/* ---- sidebar ---------------------------------------------------------------------- */
+.retro-sidebar {
+  min-width: 210px;
+  padding: 6px;
+  background: #DDDDDD;
+  border: 2px solid;
+  border-color: #888888 #FFFFFF #FFFFFF #888888;
+}
+.retro-heading { font-weight: bold; padding: 8px 4px 4px 4px; color: #444444; }
+button.retro-place {
+  all: unset;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 2px solid transparent;
+}
+button.retro-place:hover { background: #CCCCFF; }
+button.retro-place:checked { background: #6666CC; }
+button.retro-place:checked label { color: #FFFFFF; }
+label.folder-count { font-weight: bold; color: #333399; }
+button.retro-place:checked label.folder-count { color: #FFFFFF; }
+
+/* ---- message list ------------------------------------------------------------------- */
+listview.msg-list { background: #FFFFFF; }
+listview.msg-list > row { min-height: 44px; padding: 0 8px; border-bottom: 1px solid #E4E4E4; }
+listview.msg-list > row:hover { background: #CCCCFF; }
+listview.msg-list > row:selected { background: #6666CC; }
+listview.msg-list > row:selected label { color: #FFFFFF; }
+.msg-unread label { font-weight: bold; }
+label.msg-date { color: #555555; font-size: 13px; }
+label.msg-mark { color: #6666CC; min-width: 18px; }
+label.msg-star { color: #AA7700; min-width: 18px; }
+listview.msg-list > row:selected label.msg-star, listview.msg-list > row:selected label.msg-mark { color: #FFFFFF; }
+.list-header { padding: 4px 8px; background: #DDDDDD; border-bottom: 1px solid #888888; }
+.list-header label { font-weight: bold; color: #444444; font-size: 13px; }
+
+/* ---- reader ------------------------------------------------------------------------- */
+.reader-head { padding: 10px 12px; background: #EEEEEE; border-bottom: 1px solid #AAAAAA; }
+label.reader-subject { font-size: 20px; font-weight: bold; }
+label.reader-key { color: #555555; font-weight: bold; font-size: 13px; }
+label.reader-value { font-size: 13px; }
+.attach-bar { padding: 6px 8px; background: #EEEEEE; border-top: 1px solid #AAAAAA; }
+.empty-note { color: #666666; }
+
+/* ---- status, banners ---------------------------------------------------------------- */
+.retro-status {
+  padding: 4px 8px;
+  background: #DDDDDD;
+  border: 2px solid;
+  border-color: #888888 #FFFFFF #FFFFFF #888888;
+}
+.retro-banner-box { padding: 6px 8px; background: #FFFFCC; border: 2px solid; border-color: #666666 #FFFFFF #FFFFFF #666666; }
+label.retro-error { color: #AA0000; }
+label.retro-note { color: #444444; font-size: 13px; }
+
+/* ---- dialogs / compose ---------------------------------------------------------------- */
+.retro-body { padding: 12px 14px 14px 14px; }
+label.field-label { font-weight: bold; color: #333333; }
+
+/* ---- misc ------------------------------------------------------------------------------- */
+paned > separator { min-width: 6px; min-height: 6px; background: #BBBBBB; border: 1px solid; border-color: #FFFFFF #888888 #888888 #FFFFFF; }
+scrollbar slider { min-width: 16px; min-height: 16px; background: #DDDDDD; border: 2px solid; border-color: #FFFFFF #666666 #666666 #FFFFFF; border-radius: 0; }
+scrollbar trough { background: #BBBBBB; border-radius: 0; }
+scrollbar { min-width: 18px; }
+checkbutton { min-height: 32px; }
+separator.retro-sep { background: #888888; min-height: 1px; }

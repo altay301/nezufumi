@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nezufumi
+GenericName=E-mail client
+Comment=Light, fast e-mail client with a retro look
+Exec=nezufumi
+Icon=io.github.altay301.Nezufumi
+Categories=Network;Email;
+Keywords=mail;email;imap;gmail;
+Terminal=false
+StartupNotify=false
