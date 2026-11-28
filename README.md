@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="branding/logo.svg" alt="Nezufumi logo: a hand-drawn mouse" width="320">
+</p>
+
 # Nezufumi
 
 A light, fast desktop e-mail client for Linux with a late-90s "platinum" look.
@@ -45,6 +49,11 @@ password.
   `NEZUFUMI_ACTION=reply|forward|add-account|window.close`, `NEZUFUMI_NO_TRAY=1`, `NEZUFUMI_SCREENSHOT=out.png@2`.
 
 See [PLAN.md](PLAN.md) for the architecture and the next phases.
+
+## Icon
+
+The hand-drawn mouse in [branding/logo.svg](branding/logo.svg); `tools/export-icons.sh` renders all
+icon sizes from it.
 
 ## License
 
