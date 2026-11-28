@@ -1223,6 +1223,7 @@ name = "nezufumi"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "base64",
  "futures",
  "gtk4",
  "html2text",

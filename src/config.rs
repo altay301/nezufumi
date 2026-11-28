@@ -239,7 +239,7 @@ mod tests {
     fn slugs_are_unique_and_safe() {
         assert_eq!(slug("My Gmail!", &[]), "my-gmail");
         assert_eq!(slug("Gmail", &["gmail".into()]), "gmail-2");
-        assert_eq!(slug("çğü", &[]), "account");
+        assert_eq!(slug("日本語", &[]), "account");
     }
 
     #[test]

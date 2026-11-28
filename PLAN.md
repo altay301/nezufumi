@@ -54,7 +54,7 @@ Same palette and widgets as Nezuyomi (`#DDDDDD` grey, white/grey bevels, `#CCCCF
 ├──────────────┬───────────────────────────────┬──────────────────────────────────┤
 │ Accounts     │ ★ ● From         Subject  Date │ Subject (bold)                   │
 │  ▸ Gmail     │   ● Ali          Re: …   12:04 │ From / To / Date                 │
-│    Inbox (3) │     Fatma        Fatura  Dün  │ ─────────────────────────────── │
+│    Inbox (3) │     Maria        Invoice Yest │ ─────────────────────────────── │
 │    Sent      │                                │ body text (selectable)           │
 │    Trash     │                                │ [📎 report.pdf  Save]            │
 ├──────────────┴───────────────────────────────┴──────────────────────────────────┤

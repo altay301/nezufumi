@@ -6,6 +6,7 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 async-channel = "2.5.0"
+base64 = "0.22"
 futures = "0.3.34"
 gtk = { version = "0.11.5", package = "gtk4", features = ["v4_14"] }
 html2text = "0.17.4"

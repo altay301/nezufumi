@@ -166,8 +166,8 @@ fn builds_message_with_hidden_bcc_and_attachment() {
     let c = Compose {
         to: "Ali <ali@example.com>".into(),
         bcc: "secret@example.com".into(),
-        subject: "Şubat raporu".into(),
-        body: "Merhaba, ekte.".into(),
+        subject: "February report".into(),
+        body: "Hello, see the attachment.".into(),
         files: vec![file],
         ..Default::default()
     };
@@ -181,10 +181,10 @@ fn builds_message_with_hidden_bcc_and_attachment() {
     assert!(text.contains("report.txt"));
     // The finished text parses back with subject, body and signature intact.
     let env = Envelope::from_bytes(text.as_bytes(), None).unwrap();
-    assert_eq!(env.subject(), "Şubat raporu");
+    assert_eq!(env.subject(), "February report");
     let body = env.body_bytes(text.as_bytes());
     let plain = body.text(Text::Plain);
-    assert!(plain.contains("Merhaba, ekte.") && (plain.contains("-- \nMe") || plain.contains("-- \r\nMe")), "{plain:?}");
+    assert!(plain.contains("Hello, see the attachment.") && (plain.contains("-- \nMe") || plain.contains("-- \r\nMe")), "{plain:?}");
     assert_eq!(body.attachments().iter().filter(|a| a.filename().is_some()).count(), 1);
 }
 
@@ -194,3 +194,31 @@ fn rejects_missing_recipients() {
     assert!(build_message(&acc, &Compose::default(), None).is_err());
 }
 
+
+#[test]
+fn non_ascii_headers_are_encoded_whole_words() {
+    let acc = Account { email: "me@example.com".into(), display_name: "Zoë Åberg".into(), ..Default::default() };
+    let subject = "Café meeting: naïve résumé and a very long subject line that needs several encoded words ✓";
+    let c = Compose {
+        to: "José Navarro <jose@example.com>, \"Doe, Jane\" <jane@example.com>".into(),
+        subject: subject.into(),
+        body: "Crème brûlée".into(),
+        ..Default::default()
+    };
+    let (text, _) = build_message(&acc, &c, None).unwrap();
+    let head = text.split("\r\n\r\n").next().unwrap();
+    assert!(head.is_ascii(), "headers must be ASCII:\n{head}");
+    // No encoded word glued to the middle of a word.
+    assert!(!head.contains("é=?") && !head.lines().any(|l| l.contains("=?") && l.split_whitespace().any(|w| w.contains("=?") && !w.starts_with("=?"))), "{head}");
+    for line in head.lines() {
+        assert!(line.len() <= 998, "line too long: {line}");
+    }
+    let env = Envelope::from_bytes(text.as_bytes(), None).unwrap();
+    assert_eq!(env.subject(), subject);
+    let from = &env.from()[0];
+    assert_eq!(from.get_email(), "me@example.com");
+    assert_eq!(from.get_display_name().as_deref(), Some("Zoë Åberg"));
+    let to: Vec<(String, Option<String>)> = env.to().iter().map(|a| (a.get_email().to_string(), a.get_display_name().map(str::to_string))).collect();
+    assert_eq!(to, [("jose@example.com".to_string(), Some("José Navarro".to_string())), ("jane@example.com".to_string(), Some("Doe, Jane".to_string()))]);
+    assert!(env.body_bytes(text.as_bytes()).text(Text::Plain).contains("Crème brûlée"));
+}

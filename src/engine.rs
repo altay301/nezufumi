@@ -377,6 +377,50 @@ pub fn template(env: &Envelope, bytes: &[u8], mode: ReplyMode, own_address: &str
     }
 }
 
+/// RFC 2047 encoded words for a non-ASCII header text; ASCII text is returned unchanged.
+/// Each word holds at most 45 bytes of UTF-8 (cut on character boundaries) so it stays
+/// under the 75-character limit; words are separated by folding white space.
+pub fn encode_text(s: &str) -> String {
+    use base64::Engine as _;
+    if s.is_ascii() {
+        return s.to_string();
+    }
+    let mut words = Vec::new();
+    let mut chunk = String::new();
+    for ch in s.chars() {
+        if chunk.len() + ch.len_utf8() > 45 {
+            words.push(std::mem::take(&mut chunk));
+        }
+        chunk.push(ch);
+    }
+    if !chunk.is_empty() {
+        words.push(chunk);
+    }
+    words
+        .iter()
+        .map(|w| format!("=?UTF-8?B?{}?=", base64::engine::general_purpose::STANDARD.encode(w.as_bytes())))
+        .collect::<Vec<_>>()
+        .join("\r\n ")
+}
+
+/// `Name <addr>, …` with display names encoded or quoted as needed.
+pub fn encode_addresses(list: &[Address]) -> String {
+    list.iter()
+        .map(|a| {
+            let email = a.get_email();
+            match a.get_display_name().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
+                None => email.to_string(),
+                Some(name) if !name.is_ascii() => format!("{} <{email}>", encode_text(&name)),
+                Some(name) if name.chars().all(|c| c.is_ascii_alphanumeric() || " !#$%&'*+-/=?^_`{|}~".contains(c)) => {
+                    format!("{name} <{email}>")
+                }
+                Some(name) => format!("\"{}\" <{email}>", name.replace('\\', "\\\\").replace('"', "\\\"")),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Builds the RFC 5322 text and the SMTP recipient list (To + Cc + Bcc; Bcc is not in the text).
 pub fn build_message(
     account: &Account,
@@ -395,20 +439,23 @@ pub fn build_message(
     if to.is_empty() && cc.is_empty() && bcc.is_empty() {
         return Err("Add at least one recipient.".into());
     }
+    let from = parse("From", &account.from_address())?;
     let mut d = Draft::default();
     let h = d.headers_mut();
-    h.insert(HeaderName::FROM, account.from_address());
+    // Every value is made pure ASCII here (RFC 2047), so melib's own encoder, which splits
+    // encoded words in the middle of a word ("Ayd=?UTF-8?B?xLFu?="), never runs.
+    h.insert(HeaderName::FROM, encode_addresses(&from));
     for (name, value) in [
-        (HeaderName::TO, &c.to),
-        (HeaderName::CC, &c.cc),
-        (HeaderName::SUBJECT, &c.subject),
-        (HeaderName::IN_REPLY_TO, &c.in_reply_to),
-        (HeaderName::REFERENCES, &c.references),
+        (HeaderName::TO, encode_addresses(&to)),
+        (HeaderName::CC, encode_addresses(&cc)),
+        (HeaderName::SUBJECT, encode_text(c.subject.trim())),
+        (HeaderName::IN_REPLY_TO, c.in_reply_to.trim().to_string()),
+        (HeaderName::REFERENCES, c.references.trim().to_string()),
     ] {
-        if value.trim().is_empty() {
+        if value.is_empty() {
             h.remove(name);
         } else {
-            h.insert(name, value.trim().to_string());
+            h.insert(name, value);
         }
     }
     h.remove(HeaderName::BCC);
