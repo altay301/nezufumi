@@ -1,8 +1,6 @@
 # Nezufumi
 
 A light, fast desktop e-mail client for Linux with a late-90s "platinum" look.
-Sister app of [Nezuyomi](https://github.com/altay301/nezuyomi). "Nezu" (mouse) + "fumi" (letter).
-
 - IMAP + SMTP: Gmail (app password), Yandex, Fastmail, iCloud, Proton Bridge or any IMAP server
 - Read, write, reply, reply all, forward (with attachments), attach and save files
 - Read/unread, star, delete to Trash, move between folders
