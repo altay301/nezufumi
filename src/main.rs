@@ -7,6 +7,7 @@ mod msglist;
 mod reader;
 mod secret;
 mod sidebar;
+mod tray;
 mod util;
 
 use std::time::Duration;

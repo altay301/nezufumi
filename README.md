@@ -8,6 +8,8 @@ Sister app of [Nezuyomi](https://github.com/altay301/nezuyomi). "Nezu" (mouse) +
 - Read/unread, star, delete to Trash, move between folders
 - Instant filter in the list; Enter runs a full-text search on the server
 - New mail through IMAP IDLE, desktop notification when the window is in the background
+- Closing the window keeps Nezufumi in the system tray (unread count in the tooltip); Quit in
+  the tray menu or Ctrl+Q closes it
 - HTML mail is shown as text; remote images are never loaded (no tracking pixels)
 - Passwords live only in the system keyring (Secret Service / KWallet), never in a file
 
@@ -42,7 +44,7 @@ password.
 - `nezufumi --probe <account-id>` connects without the UI and prints the folders and the newest
   subjects. Account ids are in `~/.config/nezufumi/accounts.toml`.
 - Test hooks: `NEZUFUMI_ACCOUNTS=<file>`, `NEZUFUMI_NON_UNIQUE=1`, `NEZUFUMI_SELECT_FIRST=1`,
-  `NEZUFUMI_ACTION=reply|forward|add-account`, `NEZUFUMI_SCREENSHOT=out.png@2`.
+  `NEZUFUMI_ACTION=reply|forward|add-account|window.close`, `NEZUFUMI_NO_TRAY=1`, `NEZUFUMI_SCREENSHOT=out.png@2`.
 
 See [PLAN.md](PLAN.md) for the architecture and the next phases.
 

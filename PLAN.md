@@ -85,6 +85,15 @@ Compose opens in its own retro window (To, Cc, Bcc, Subject, body, attachments, 
 3. **Extras:** OAuth2 for Gmail/Outlook, PGP (needs `gpgme-devel`: one `sudo dnf install`),
    optional "show HTML" in a separate light viewer, filters/rules.
 
+## System tray
+
+- `ksni` (StatusNotifierItem over D-Bus, `async-io` backend, no tokio), shown by Plasma.
+- The close button hides the window; the app keeps running for new-mail notifications.
+  Tray: click opens the window (with the XDG activation token so Wayland gives it focus);
+  menu Open / New message / Check for new mail / Quit; tooltip shows the unread count of the
+  inboxes and the status is NeedsAttention while there is unread mail. Ctrl+Q quits.
+- Without a tray host the close button quits as before. Measured: 78 MB RSS while hidden.
+
 ## Performance rules
 
 - Nothing on the main thread may touch the network, disk or parse MIME.

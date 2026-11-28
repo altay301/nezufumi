@@ -17,6 +17,7 @@ use crate::engine::{self, Change, Command, Compose, Event, MailboxInfo, ReplyMod
 use crate::msglist::MessageList;
 use crate::reader::Reader;
 use crate::sidebar::{Key, Sidebar};
+use crate::tray::{MailTray, TrayEvent};
 use crate::util::{background, button};
 
 pub const APP_ID: &str = "io.github.altay301.Nezufumi";
@@ -67,6 +68,7 @@ fn build(gtk_app: &gtk::Application) {
             a.on_event(ev);
         }
     });
+    app.start_tray();
 
     let a = app.clone();
     background(config::load, move |r| match r {
@@ -105,6 +107,10 @@ pub struct App {
     dialog: RefCell<Option<Rc<AccountDialog>>>,
     /// Debounce for opening the selected message while arrowing through the list.
     open_timer: RefCell<Option<glib::SourceId>>,
+    tray: RefCell<Option<ksni::blocking::Handle<MailTray>>>,
+    /// Keeps the app running while the window is hidden in the tray.
+    hold: RefCell<Option<gio::ApplicationHoldGuard>>,
+    told_about_tray: Cell<bool>,
 }
 
 impl App {
@@ -164,6 +170,9 @@ impl App {
             next_id: Cell::new(1),
             dialog: Default::default(),
             open_timer: Default::default(),
+            tray: Default::default(),
+            hold: Default::default(),
+            told_about_tray: Cell::new(false),
         });
         app.install_actions();
         app.wire();
@@ -193,6 +202,7 @@ impl App {
         add("toggle-read", &["<Control>u"], |a| a.toggle(Flag::SEEN));
         add("star", &["<Control>s"], |a| a.toggle(Flag::FLAGGED));
         add("refresh", &["F5"], |a| a.refresh());
+        add("quit", &["<Control>q"], |a| a.quit());
         add("add-account", &[], |a| a.open_account_dialog(None));
         add("search", &["<Control>f"], |a| {
             a.search.grab_focus();
@@ -253,6 +263,81 @@ impl App {
             mb.set_popover(Some(&a.move_popover()));
         });
         self.update_actions();
+    }
+
+    // ---- tray -----------------------------------------------------------------------------
+
+    fn start_tray(self: &Rc<Self>) {
+        if std::env::var_os("NEZUFUMI_NO_TRAY").is_some() {
+            return;
+        }
+        let (tx, rx) = async_channel::unbounded();
+        let Some(handle) = crate::tray::start(tx) else { return };
+        *self.tray.borrow_mut() = Some(handle);
+        *self.hold.borrow_mut() = Some(self.gtk_app.hold());
+
+        // The close button hides the window; the tray menu's Quit (or Ctrl+Q) really quits.
+        let weak = Rc::downgrade(self);
+        self.window.connect_close_request(move |w| {
+            let Some(a) = weak.upgrade() else { return glib::Propagation::Proceed };
+            if a.tray.borrow().is_none() {
+                return glib::Propagation::Proceed;
+            }
+            w.set_visible(false);
+            if !a.told_about_tray.replace(true) {
+                let n = gio::Notification::new("Nezufumi is still running");
+                n.set_body(Some("It keeps checking for new mail in the system tray. Use Quit in the tray menu to close it."));
+                a.gtk_app.send_notification(Some("tray-hint"), &n);
+            }
+            glib::Propagation::Stop
+        });
+
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while let Ok(ev) = rx.recv().await {
+                let Some(a) = weak.upgrade() else { break };
+                match ev {
+                    TrayEvent::Show(token) => a.show_window(token),
+                    TrayEvent::Compose(token) => {
+                        a.show_window(token);
+                        a.compose(Compose::default(), None);
+                    }
+                    TrayEvent::CheckMail => a.refresh(),
+                    TrayEvent::Quit => a.quit(),
+                }
+            }
+        });
+    }
+
+    fn show_window(&self, token: Option<String>) {
+        if let Some(t) = token {
+            self.window.set_startup_id(&t);
+        }
+        self.window.present();
+    }
+
+    fn quit(&self) {
+        if let Some(t) = self.tray.borrow_mut().take() {
+            let _ = t.shutdown();
+        }
+        self.hold.borrow_mut().take();
+        self.gtk_app.quit();
+    }
+
+    /// Unread mail in the inboxes, for the tray tooltip and attention state.
+    fn update_tray(&self) {
+        let Some(tray) = self.tray.borrow().as_ref().map(|t| t.clone()) else { return };
+        let current = self.current.borrow().clone();
+        let current_unseen = self.list.counts().1;
+        let unread: usize = self
+            .mailboxes
+            .borrow()
+            .iter()
+            .flat_map(|(acc, list)| list.iter().map(move |m| (acc, m)))
+            .filter(|(_, m)| m.usage == Usage::Inbox)
+            .map(|(acc, m)| if current.as_ref() == Some(&(acc.clone(), m.hash)) { current_unseen } else { m.unseen })
+            .sum();
+        tray.update(|t| t.unread = unread);
     }
 
     fn move_popover(self: &Rc<Self>) -> gtk::Popover {
@@ -416,6 +501,7 @@ impl App {
         let filter = if shown != total { format!(" · {shown} shown") } else { String::new() };
         let loading = if self.loading.get() { " · loading…" } else { "" };
         self.status.set_label(&format!("{account} · {folder} · {total} messages, {unseen} unread{filter}{loading}"));
+        self.update_tray();
     }
 
     fn open_selected(self: &Rc<Self>) {
@@ -587,7 +673,8 @@ impl App {
                         if let Ok(action) = std::env::var("NEZUFUMI_ACTION") {
                             let w = self.window.clone();
                             glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
-                                WidgetExt::activate_action(&w, &format!("win.{action}"), None).ok();
+                                let name = if action.contains('.') { action.clone() } else { format!("win.{action}") };
+                                WidgetExt::activate_action(&w, &name, None).ok();
                             });
                         }
                     }
@@ -701,6 +788,8 @@ impl App {
                 m.unseen += 1;
                 self.sidebar.set_unseen(&key, m.unseen);
             }
+            drop(mb);
+            self.update_tray();
         }
         if self.window.is_active() {
             return;
