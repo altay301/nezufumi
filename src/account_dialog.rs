@@ -345,7 +345,11 @@ impl AccountDialog {
 
     /// Puts the typed password in the keyring (off the main thread), then calls `then`.
     fn store_password(self: &Rc<Self>, acc: &Account, then: impl FnOnce(Rc<Self>, Account) + 'static) {
-        let pw = self.password.text().to_string();
+        let mut pw = self.password.text().to_string();
+        // Google shows app passwords as "abcd efgh ijkl mnop"; the spaces are not part of it.
+        if acc.imap_host.eq_ignore_ascii_case("imap.gmail.com") {
+            pw.retain(|c| !c.is_whitespace());
+        }
         let acc = acc.clone();
         if pw.is_empty() || self.stored.get() {
             then(self.clone(), acc);
