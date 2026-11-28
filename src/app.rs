@@ -107,6 +107,8 @@ pub struct App {
     dialog: RefCell<Option<Rc<AccountDialog>>>,
     /// Debounce for opening the selected message while arrowing through the list.
     open_timer: RefCell<Option<glib::SourceId>>,
+    /// New mail waiting to be shown; a burst becomes one "N new messages" notification.
+    new_mail: RefCell<Vec<(String, String)>>,
     tray: RefCell<Option<ksni::blocking::Handle<MailTray>>>,
     /// Keeps the app running while the window is hidden in the tray.
     hold: RefCell<Option<gio::ApplicationHoldGuard>>,
@@ -171,6 +173,7 @@ impl App {
             next_id: Cell::new(1),
             dialog: Default::default(),
             open_timer: Default::default(),
+            new_mail: Default::default(),
             tray: Default::default(),
             hold: Default::default(),
             told_about_tray: Cell::new(false),
@@ -699,14 +702,16 @@ impl App {
             }
             Event::Changed { account, mailbox, change } => {
                 if !self.is_current(&account, mailbox) {
-                    if let Change::Added(row) = &change {
+                    if let Change::Added { row, fresh: true } = &change {
                         self.notify_new(&account, mailbox, row);
                     }
                     return;
                 }
                 match change {
-                    Change::Added(row) => {
-                        self.notify_new(&account, mailbox, &row);
+                    Change::Added { row, fresh } => {
+                        if fresh {
+                            self.notify_new(&account, mailbox, &row);
+                        }
                         self.list.add(vec![row]);
                     }
                     Change::Updated(row) => self.list.update(row),
@@ -780,7 +785,7 @@ impl App {
         }
     }
 
-    fn notify_new(&self, account: &str, mailbox: MailboxHash, row: &engine::Row) {
+    fn notify_new(self: &Rc<Self>, account: &str, mailbox: MailboxHash, row: &engine::Row) {
         let inbox = self.mailbox(&(account.to_string(), mailbox)).is_some_and(|m| m.usage == Usage::Inbox);
         if !inbox || row.seen {
             return;
@@ -799,8 +804,36 @@ impl App {
         if self.window.is_active() {
             return;
         }
-        let n = gio::Notification::new(&format!("New mail from {}", row.from));
-        n.set_body(Some(&row.subject));
+        let mut queue = self.new_mail.borrow_mut();
+        queue.push((row.from.clone(), row.subject.clone()));
+        if queue.len() > 1 {
+            return; // the timer below is already running
+        }
+        drop(queue);
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(std::time::Duration::from_secs(2), move || {
+            if let Some(a) = weak.upgrade() {
+                a.flush_new_mail();
+            }
+        });
+    }
+
+    fn flush_new_mail(&self) {
+        let queue = std::mem::take(&mut *self.new_mail.borrow_mut());
+        let n = match queue.as_slice() {
+            [] => return,
+            [(from, subject)] => {
+                let n = gio::Notification::new(&format!("New mail from {from}"));
+                n.set_body(Some(subject));
+                n
+            }
+            many => {
+                let n = gio::Notification::new(&format!("{} new messages", many.len()));
+                let body: Vec<String> = many.iter().take(3).map(|(f, s)| format!("{f}: {s}")).collect();
+                n.set_body(Some(&body.join("\n")));
+                n
+            }
+        };
         self.gtk_app.send_notification(Some("new-mail"), &n);
     }
 }

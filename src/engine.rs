@@ -111,7 +111,9 @@ pub struct Compose {
 
 #[derive(Clone, Debug)]
 pub enum Change {
-    Added(Row),
+    /// `fresh`: mail that arrived while Nezufumi runs (worth a notification), as opposed to
+    /// mail the server reports while it first syncs a folder.
+    Added { row: Row, fresh: bool },
     Updated(Row),
     Removed(EnvelopeHash),
     Rescan,
@@ -200,6 +202,8 @@ struct AccountState {
     /// Raw bytes of the message open in the reader, for attachments and replies.
     open: Option<(EnvelopeHash, Arc<Vec<u8>>)>,
     online: bool,
+    /// Unix time of the connection; older mail is never "new".
+    connected_at: i64,
 }
 
 type Shared = Rc<RefCell<HashMap<String, AccountState>>>;
@@ -787,6 +791,9 @@ impl Engine {
                 mailboxes: HashMap::new(),
                 open: None,
                 online: false,
+                connected_at: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs() as i64),
             },
         );
         let events = self.events.clone();
@@ -1058,8 +1065,16 @@ fn apply_backend_event(accounts: &Shared, events: &async_channel::Sender<Event>,
         let change = match r.kind {
             RefreshEventKind::Create(env) => {
                 let row = row_of(&env);
-                st.envelopes.insert(env.hash(), *env);
-                Change::Added(row)
+                // The IDLE watcher reports every message of a folder it syncs for the first
+                // time as "created"; only mail unknown so far and dated after the connection
+                // (10 min slack for clock skew) is really new.
+                let known = st.envelopes.insert(env.hash(), *env).is_some();
+                if known {
+                    Change::Updated(row)
+                } else {
+                    let fresh = row.date >= st.connected_at - 600;
+                    Change::Added { row, fresh }
+                }
             }
             RefreshEventKind::Update(old, env) => {
                 st.envelopes.remove(&old);
@@ -1067,7 +1082,7 @@ fn apply_backend_event(accounts: &Shared, events: &async_channel::Sender<Event>,
                 st.envelopes.insert(env.hash(), *env);
                 if old != row.hash {
                     let _ = events.try_send(Event::Changed { account: id.into(), mailbox, change: Change::Removed(old) });
-                    Change::Added(row)
+                    Change::Added { row, fresh: false }
                 } else {
                     Change::Updated(row)
                 }
@@ -1089,7 +1104,7 @@ fn apply_backend_event(accounts: &Shared, events: &async_channel::Sender<Event>,
                     let row = row_of(&env);
                     st.envelopes.insert(new, env);
                     let _ = events.try_send(Event::Changed { account: id.into(), mailbox, change: Change::Removed(old) });
-                    Change::Added(row)
+                    Change::Added { row, fresh: false }
                 }
                 None => continue,
             },
